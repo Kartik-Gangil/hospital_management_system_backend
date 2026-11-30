@@ -7,15 +7,21 @@ const storage = require('../multerConfig');
 const upload = multer({ storage })
 const verifyToken = require('../middleware/verifyToken')
 const jwt = require('jsonwebtoken');
+const bcrypt = require('bcrypt');
+
+// Never send password hashes back to the client
+const safe = (d) => { if (!d) return d; const { Password, ...rest } = d; return rest; };
+const isHash = (p) => typeof p === 'string' && /^\$2[aby]\$/.test(p);
 config();
 
 
-router.post("/addDoctor", upload.array("files", 5), async (req, res) => {
+router.post("/addDoctor", verifyToken, upload.array("files", 5), async (req, res) => {
     try {
         const { email, Password, FullName, Department, Designation, Gender, Phone, Address, State, City , branch } = req.body;
 
-        if (!email && !Password && !FullName && !Department && !Designation && !Gender && !Phone && !Address) {
-            return res.status(400).json({ message: "something went wronge" })
+        const missing = ['email', 'Password', 'FullName', 'Designation', 'Gender'].filter(k => !String(req.body[k] ?? '').trim());
+        if (missing.length) {
+            return res.status(400).json({ message: `Missing required fields: ${missing.join(', ')}` })
         }
 
         const Email = await prisma.doctor.findUnique({
@@ -29,11 +35,11 @@ router.post("/addDoctor", upload.array("files", 5), async (req, res) => {
 
         const data = await prisma.doctor.create({
             data: {
-                email, Password, FullName, Department, Designation, Gender, Phone, Address, State, City, branch
+                email, Password: await bcrypt.hash(Password, 10), FullName, Department: Department || undefined, Designation, Gender, Phone, Address, State, City, branch
             }
         })
 
-        return res.status(200).json({ message: "doctor add successfully", data });
+        return res.status(200).json({ message: "doctor add successfully", data: safe(data) });
 
     } catch (error) {
         return res.status(500).json({ error: error.message });
@@ -52,13 +58,13 @@ router.get("/:id", verifyToken, async (req, res) => {
                 id
             }
         });
-        return res.status(200).json(data);
+        return res.status(200).json(safe(data));
     } catch (err) {
         return res.status(500).json({ error: err.message });
     }
 });
 // update the specific doctor
-router.put("/:id", upload.array('files', 5), async (req, res) => {
+router.put("/:id", verifyToken, upload.array('files', 5), async (req, res) => {
     try {
         const { email, Password, FullName, Department, Designation, Gender, Phone, Address, State, City, Document } = req.body;
         const { id } = req.params;
@@ -67,10 +73,10 @@ router.put("/:id", upload.array('files', 5), async (req, res) => {
                 id
             },
             data: {
-                email, Password, FullName, Department, Designation, Gender, Phone, Address, State, City, Document
+                email, Password: Password ? await bcrypt.hash(Password, 10) : undefined, FullName, Department, Designation, Gender, Phone, Address, State, City, Document
             }
         });
-        return res.status(200).json(data);
+        return res.status(200).json(safe(data));
     } catch (err) {
         return res.status(500).json({ error: err.message });
     }
@@ -93,23 +99,23 @@ router.delete("/:id", verifyToken, async (req, res) => {
 });
 
 // get all doctors
-router.get("/get/allDoctors", async (req, res) => {
+router.get("/get/allDoctors", verifyToken, async (req, res) => {
     try {
         const data = await prisma.doctor.findMany({
             where: {
-                Designation: 'Doctor'
+                Designation: { in: ['Doctor', 'CONSULTANT'] }
             }
         });
-        return res.status(200).json(data);
+        return res.status(200).json(data.map(safe));
     } catch (err) {
         return res.status(500).json({ error: err.message });
     }
 });
 
-router.get("/get/allUsers", async (req, res) => {
+router.get("/get/allUsers", verifyToken, async (req, res) => {
     try {
         const data = await prisma.doctor.findMany();
-        return res.status(200).json(data);
+        return res.status(200).json(data.map(safe));
     } catch (err) {
         return res.status(500).json({ error: err.message });
     }
@@ -126,12 +132,17 @@ router.post("/login", async (req, res) => {
             }
         })
         if (!data) {
-            return res.status(404).json({ message: "Doctor not found" });
+            return res.status(401).json({ message: "Invalid email or password" });
         }
 
         // check password
-        if (data.Password !== password) {
-            return res.status(401).json({ message: "Invalid password" });
+        // bcrypt hashes; older rows may still hold a plaintext password, which is upgraded on first login
+        const ok = isHash(data.Password) ? await bcrypt.compare(String(password ?? ''), data.Password) : data.Password === password;
+        if (!ok) {
+            return res.status(401).json({ message: "Invalid email or password" });
+        }
+        if (!isHash(data.Password)) {
+            await prisma.doctor.update({ where: { id: data.id }, data: { Password: await bcrypt.hash(password, 10) } });
         }
 
         // generate token

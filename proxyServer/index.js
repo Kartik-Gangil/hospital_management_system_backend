@@ -3,6 +3,7 @@ const cors = require("cors");
 const express = require("express");
 const { config } = require("dotenv");
 const { createProxyMiddleware } = require("http-proxy-middleware");
+const jwt = require("jsonwebtoken");
 
 // config({ path: path.join(__dirname, '.env') }); // Load env from parent directory
 config()
@@ -17,6 +18,20 @@ const app = express(); app.use(cors({
     ]
 }));  // Enable CORS for all routes
 // app.use(express.json()); // Parse JSON bodies
+
+// Every API call needs a valid login token, except login itself and health checks.
+const PUBLIC_PATHS = [/^\/doctor\/api\/v1\/login\/?$/, /\/healthz\/?$/];
+app.use((req, res, next) => {
+    if (req.method === "OPTIONS" || PUBLIC_PATHS.some((re) => re.test(req.path))) return next();
+    const header = req.headers.authorization || "";
+    if (!header.startsWith("Bearer ")) return res.status(401).json({ error: "Unauthorized: Token missing" });
+    try {
+        jwt.verify(header.slice(7), process.env.JWT_SECRET);
+        return next();
+    } catch (err) {
+        return res.status(401).json({ error: "Invalid or expired token" });
+    }
+});
 
 // doctor Service
 app.use("/doctor", createProxyMiddleware({

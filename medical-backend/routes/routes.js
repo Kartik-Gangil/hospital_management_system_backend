@@ -5,6 +5,9 @@ const prisma = require('../controller/DB')
 router.post('/createCompany', async (req, res) => {
     try {
         const { name, address, phone, email, gstNo, DLno } = req.body;
+        const missing = ['name', 'address', 'phone', 'email', 'gstNo', 'DLno'].filter(k => !String(req.body[k] ?? '').trim());
+        if (missing.length) return res.status(400).json({ error: `Missing required fields: ${missing.join(', ')}` });
+        if (!/^\S+@\S+\.\S+$/.test(email)) return res.status(400).json({ error: "Invalid email" });
         // Logic to create a company using the provided details
         await prisma.supplier.create({
             data: {
@@ -28,15 +31,19 @@ router.post('/createCompany', async (req, res) => {
 router.post('/addMedicine', async (req, res) => {
     try {
         const { name, supplierId, packing, mrp, Prate, ConvCASE, sgst, cgst, company, Tabs } = req.body;
+        if (!String(name ?? '').trim() || !supplierId) return res.status(400).json({ error: "Product name and supplier are required" });
+        const supplier = await prisma.supplier.findUnique({ where: { id: supplierId } });
+        if (!supplier) return res.status(400).json({ error: "Supplier not found" });
+        const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
         await prisma.product.create({
             data: {
                 name,
                 packing,
-                mrp: parseFloat(mrp),
-                Prate: parseFloat(Prate),
-                ConvCASE: parseFloat(ConvCASE),
-                sgst: parseFloat(sgst),
-                cgst: parseFloat(cgst),
+                mrp: num(mrp),
+                Prate: num(Prate),
+                ConvCASE: num(ConvCASE),
+                sgst: num(sgst),
+                cgst: num(cgst),
                 company,
                 supplierId,
                 Tabs
@@ -59,6 +66,9 @@ router.post('/PurchaseBill', async (req, res) => {
         discount = 0,
         items
     } = req.body;
+    if (!invoiceNo || !supplierId || !Array.isArray(items) || items.length === 0) {
+        return res.status(400).json({ error: "Invoice number, supplier and at least one item are required" });
+    }
 
     try {
         const result = await prisma.$transaction(async (tx) => {
@@ -262,6 +272,9 @@ router.get('/getTemplatesData/:id', async (req, res) => {
 
 router.post('/saleBill', async (req, res) => {
     const { name, amount, phone, TotalAmount, discount, items } = req.body;
+    if (!String(name ?? '').trim() || !Array.isArray(items) || items.length === 0) {
+        return res.status(400).json({ error: "Customer name and at least one item are required" });
+    }
 
     try {
         const result = await prisma.$transaction(async (tx) => {
