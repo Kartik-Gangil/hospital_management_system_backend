@@ -15,6 +15,7 @@ app.use(cors({
         "http://localhost:5173",
         "http://localhost:5000",
         "https://modieyehospital-fronted-1.vercel.app", // for production
+        "https://retinaflow.creovateio.in" // for production
     ]
 }))
 
