@@ -7,6 +7,7 @@
     "prisma": "npx prisma migrate deploy",
     "dev": "nodemon index.js",
     "start": "node index.js",
+    "create-superuser": "node scripts/create-superuser.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
