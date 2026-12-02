@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const prisma = require('../controller/DB');
 const { redisClient } = require('../redisClient');
+const { publishChange } = require('../liveEvents');
 
 // Helper function to update Redis counts
 async function updateRedisCounts(status, prevStatus = null) {
@@ -33,12 +34,12 @@ router.post('/createAppointment', async (req, res) => {
                 D_id,
                 Appointment_date: date,
                 Time: time,
-                status: 'Receptionist', // assuming default
+                status: 'Reception', // new appointments start at the reception desk
             },
         });
 
-        // Increment count for pending
-        await updateRedisCounts('pending');
+        await updateRedisCounts('Reception');
+        await publishChange('appointments', { id: result.id, action: 'created' });
 
         return res.status(200).json(result);
     } catch (error) {
@@ -68,6 +69,7 @@ router.put('/updateStatus/:id', async (req, res) => {
 
         // Update Redis counts incrementally
         await updateRedisCounts(status, oldAppointment.status);
+        await publishChange('appointments', { id, action: 'status', status });
 
         return res.status(200).json({
             message: 'Appointment status updated successfully',
@@ -263,9 +265,21 @@ router.get('/allTodayAppointment', async (req, res) => {
 router.get('/latestCounts', async (req, res) => {
     try {
         const counts = await redisClient.get('appointment_counts');
-        if (!counts) return res.status(404).json({ message: "Not found" });
+        if (counts) return res.status(200).json({ count: JSON.parse(counts) });
 
-        return res.status(200).json({ count: JSON.parse(counts) });
+        // Redis was empty (restart or flush): rebuild today's counts from the database instead of a 404
+        const today = new Date().toISOString().split('T')[0];
+        const dbCounts = await prisma.appointment.groupBy({
+            by: ['status'],
+            where: { Appointment_date: new Date(today).toISOString() },
+            _count: { status: true },
+        });
+        const fresh = dbCounts.reduce((acc, curr) => {
+            acc[curr.status] = curr._count.status;
+            return acc;
+        }, {});
+        await redisClient.set('appointment_counts', JSON.stringify(fresh));
+        return res.status(200).json({ count: fresh });
     } catch (error) {
         console.error(error);
         return res.status(500).json({ error: "Something went wrong" });

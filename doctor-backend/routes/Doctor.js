@@ -104,7 +104,9 @@ router.get("/get/allDoctors", verifyToken, async (req, res) => {
         const data = await prisma.doctor.findMany({
             where: {
                 Designation: { in: ['Doctor', 'CONSULTANT'] }
-            }
+            },
+            // stable order, so an edited doctor keeps its row
+            orderBy: { created_at: 'asc' }
         });
         return res.status(200).json(data.map(safe));
     } catch (err) {
@@ -114,7 +116,7 @@ router.get("/get/allDoctors", verifyToken, async (req, res) => {
 
 router.get("/get/allUsers", verifyToken, async (req, res) => {
     try {
-        const data = await prisma.doctor.findMany();
+        const data = await prisma.doctor.findMany({ orderBy: { created_at: 'asc' } });
         return res.status(200).json(data.map(safe));
     } catch (err) {
         return res.status(500).json({ error: err.message });

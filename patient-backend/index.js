@@ -91,6 +91,15 @@ redisSubscriber.subscribe('appointment_updates', (message) => {
     io.emit('appointmentUpdated', data);
 });
 
+// list changes (appointments, patients) -> clients reload the list they are showing
+redisSubscriber.subscribe('data_changes', (message) => {
+    try {
+        io.emit('dataChanged', JSON.parse(message));
+    } catch (error) {
+        console.error('bad data_changes message', error);
+    }
+});
+
 // reset the appointment counts every day at midnight to avoid stale data, in case of any missed updates
 
 async function resetCount() {

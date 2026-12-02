@@ -4,6 +4,7 @@ const prisma = require('../controller/DB')
 const storage = require('../multerConfig');
 const multer = require('multer');
 const upload = multer({ storage })
+const { publishChange } = require('../liveEvents');
 
 
 
@@ -80,6 +81,7 @@ router.post('/NewPatient', upload.array("files", 10), async (req, res) => {
         if (!result) {
             return res.status(400).json("something went wrong");
         }
+        await publishChange('patients', { id: result.id, action: 'created' });
         res.status(200).json({ message: "patient registered" });
 
     } catch (error) {

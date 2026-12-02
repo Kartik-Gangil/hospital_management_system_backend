@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const prisma = require('../controller/DB')
+const { publishChange } = require('../liveEvents');
 
 router.put('/complaint/:Cid', async (req, res) => {
     try {
@@ -464,6 +465,7 @@ router.put('/Patient/:id', async (req, res) => {
                 Insurance
             }
         })
+        await publishChange('patients', { id: result.id, action: 'updated' });
         return res.status(200).json({ result });
 
     } catch (error) {
