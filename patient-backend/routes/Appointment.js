@@ -285,6 +285,48 @@ router.get('/latestCounts', async (req, res) => {
         return res.status(500).json({ error: "Something went wrong" });
     }
 });
+// ----------------------------------------
+// Appointments of one doctor (profile page): paged list + summary counts
+// ----------------------------------------
+router.get('/byDoctor/:D_id', async (req, res) => {
+    try {
+        const { D_id } = req.params;
+        const page = Math.max(parseInt(req.query.page) || 1, 1);
+        const limit = Math.min(Math.max(parseInt(req.query.limit) || 10, 1), 50);
+        const where = { D_id };
+
+        const today = new Date(new Date().toISOString().split('T')[0]);
+        const monthStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
+
+        const [data, total, todayCount, monthCount, patients] = await Promise.all([
+            prisma.appointment.findMany({
+                where,
+                skip: (page - 1) * limit,
+                take: limit,
+                orderBy: [{ Appointment_date: 'desc' }, { created_at: 'desc' }],
+                select: {
+                    id: true, P_id: true, Appointment_date: true, Time: true, status: true,
+                    patient: { select: { FullName: true, Age: true, Gender: true, Phone: true, Branch: true } },
+                },
+            }),
+            prisma.appointment.count({ where }),
+            prisma.appointment.count({ where: { ...where, Appointment_date: today } }),
+            prisma.appointment.count({ where: { ...where, Appointment_date: { gte: monthStart } } }),
+            prisma.appointment.groupBy({ by: ['P_id'], where }),
+        ]);
+
+        return res.status(200).json({
+            currentPage: page,
+            totalPages: Math.max(Math.ceil(total / limit), 1),
+            stats: { total, today: todayCount, thisMonth: monthCount, patients: patients.length },
+            data,
+        });
+    } catch (error) {
+        console.error(error);
+        return res.status(500).json({ error: "Something went wrong" });
+    }
+});
+
 router.get('/AppointmentDetail/:id', async (req, res) => {
     try {
         const { id } = req.params;
