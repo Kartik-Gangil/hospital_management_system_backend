@@ -84,11 +84,11 @@ router.delete('/purchaseBill/:id', async (req, res) => {
                     );
                 }
 
-                const updatedQty = stock.quantity - item.quantity;
+                const updatedQty = stock.quantity - (item.quantity + (item.freeQty || 0));
 
                 if (updatedQty < 0) {
                     throw new Error(
-                        `Stock underflow for product ${item.productId}`
+                        `Cannot delete: stock underflow for batch ${item.batchNo} (units may already be sold)`
                     );
                 }
 
