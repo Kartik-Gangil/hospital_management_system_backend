@@ -45,6 +45,9 @@ model Appointment {
   created_at       DateTime     @default(now())
   Time             String
   status           String       @default("Receptionist")
+  fee              Decimal      @default(0) @db.Decimal(10, 2)
+  paymentMode      String?      @default("Cash")
+  paymentStatus    String       @default("Paid")
   Anterior         Anterior?
   Complaint        Complaint?
   Diagnosis        Diagnosis?

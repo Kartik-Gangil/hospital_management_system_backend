@@ -2,6 +2,23 @@ const express = require('express');
 const router = express.Router();
 const prisma = require('../controller/DB')
 
+const toNum = (v, fallback = 0) => {
+    const n = parseFloat(v);
+    return Number.isFinite(n) ? n : fallback;
+};
+const round2 = (v) => Math.round((toNum(v) + Number.EPSILON) * 100) / 100;
+const resolveDiscount = (baseAmount, discount, discountType = 'flat', discountValue = null) => {
+    const rawVal = discountValue !== null && discountValue !== undefined && discountValue !== '' ? toNum(discountValue) : toNum(discount);
+    const safeVal = Math.max(0, rawVal);
+    const computed = discountType === 'percent' ? (baseAmount * Math.min(safeVal, 100)) / 100 : safeVal;
+    return round2(Math.min(Math.max(computed, 0), baseAmount));
+};
+const startOfToday = () => {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    return d;
+};
+
 router.post('/createCompany', async (req, res) => {
     try {
         const { name, address, phone, email, gstNo, DLno } = req.body;
@@ -62,8 +79,9 @@ router.post('/PurchaseBill', async (req, res) => {
         invoiceNo,
         invoiceDate,
         supplierId,
-        roundOff = 0,
         discount = 0,
+        discountType = 'flat',
+        discountValue = null,
         items
     } = req.body;
     if (!invoiceNo || !supplierId || !Array.isArray(items) || items.length === 0) {
@@ -72,57 +90,67 @@ router.post('/PurchaseBill', async (req, res) => {
 
     try {
         const result = await prisma.$transaction(async (tx) => {
-
             let totalTaxable = 0;
             let totalGST = 0;
             let totalAmount = 0;
 
-            // 🔹 Prepare bill items
             const billItemsData = items.map((item) => {
+                const qty = Math.max(0, parseInt(item.quantity, 10) || 0);
+                const freeQty = Math.max(0, parseInt(item.freeQty, 10) || 0);
+                const purchaseRate = round2(item.purchaseRate);
+                const mrp = round2(item.mrp);
+                const gstPercent = Math.max(0, parseInt(item.gstPercent, 10) || 0);
+                const pack = item.pack !== undefined && item.pack !== '' && item.pack !== null ? parseInt(item.pack, 10) : null;
 
-                const taxable = item.quantity * item.purchaseRate;
-                const gstAmount = (taxable * item.gstPercent) / 100;
-                const total = taxable + gstAmount;
+                if (!item.productId || !String(item.batchNo || '').trim() || !item.expiryDate || qty <= 0) {
+                    throw new Error("Each item must include product, batch number, expiry date, and quantity > 0");
+                }
 
-                // 🔢 accumulate bill totals
+                const taxable = round2(qty * purchaseRate);
+                const gstAmount = round2((taxable * gstPercent) / 100);
+                const total = round2(taxable + gstAmount);
+
                 totalTaxable += taxable;
                 totalGST += gstAmount;
                 totalAmount += total;
 
                 return {
                     productId: item.productId,
-                    batchNo: item.batchNo,
+                    batchNo: String(item.batchNo).trim(),
                     expiryDate: new Date(item.expiryDate),
-                    quantity: parseInt(item.quantity),
-                    freeQty: parseInt(item.freeQty) || 0,
-                    purchaseRate: parseInt(item.purchaseRate),
-                    mrp: parseInt(item.mrp),
-                    pack: parseInt(item.pack),
-                    taxableAmount: parseInt(taxable), // ✅ item-level
-                    gstPercent: parseInt(item.gstPercent),
-                    gstAmount: parseInt(gstAmount),
-                    totalAmount: parseInt(total)
+                    quantity: qty,
+                    freeQty,
+                    purchaseRate,
+                    mrp,
+                    pack: Number.isFinite(pack) ? pack : null,
+                    taxableAmount: taxable,
+                    gstPercent,
+                    gstAmount,
+                    totalAmount: total
                 };
             });
 
-            const cgstPayable = totalGST / 2;
-            const sgstPayable = totalGST / 2;
+            totalTaxable = round2(totalTaxable);
+            totalGST = round2(totalGST);
+            totalAmount = round2(totalAmount);
+            const cgstPayable = round2(totalGST / 2);
+            const sgstPayable = round2(totalGST / 2);
 
-            const netAmount =
-                totalAmount - discount + roundOff;
+            const discountAmount = resolveDiscount(totalAmount, discount, discountType, discountValue);
+            const afterDiscount = round2(Math.max(0, totalAmount - discountAmount));
+            const netAmount = Math.round(afterDiscount);
+            const roundOff = round2(netAmount - afterDiscount);
 
-            // 🔹 Create Purchase Bill
             const bill = await tx.purchaseBill.create({
                 data: {
                     invoiceNo,
                     invoiceDate: new Date(invoiceDate),
                     supplierId,
-
                     taxableAmount: totalTaxable,
                     totalGST,
                     cgstPayable,
                     sgstPayable,
-                    discount,
+                    discount: discountAmount,
                     roundOff,
                     netAmount,
                     totalAmount,
@@ -135,11 +163,8 @@ router.post('/PurchaseBill', async (req, res) => {
                 }
             });
 
-            // 🔹 Update Stock
             for (const item of bill.items) {
-
                 const totalQty = item.quantity + item.freeQty;
-
                 const existingStock = await tx.stock.findUnique({
                     where: {
                         productId_batchNo: {
@@ -154,8 +179,9 @@ router.post('/PurchaseBill', async (req, res) => {
                         where: { id: existingStock.id },
                         data: {
                             quantity: existingStock.quantity + totalQty,
-                            purchaseRate: item.purchaseRate,
-                            mrp: item.mrp
+                            purchaseRate: toNum(item.purchaseRate),
+                            mrp: toNum(item.mrp),
+                            expiryDate: item.expiryDate
                         }
                     });
                 } else {
@@ -165,8 +191,8 @@ router.post('/PurchaseBill', async (req, res) => {
                             batchNo: item.batchNo,
                             expiryDate: item.expiryDate,
                             quantity: totalQty,
-                            purchaseRate: item.purchaseRate,
-                            mrp: item.mrp
+                            purchaseRate: toNum(item.purchaseRate),
+                            mrp: toNum(item.mrp)
                         }
                     });
                 }
@@ -180,10 +206,9 @@ router.post('/PurchaseBill', async (req, res) => {
             message: "Purchase bill created & stock updated",
             data: result
         });
-
     } catch (error) {
         console.error("Error creating Purchase Bill:", error);
-        res.status(500).json({ error: "Failed to create Purchase Bill" });
+        res.status(400).json({ error: error.message || "Failed to create Purchase Bill" });
     }
 });
 
@@ -271,52 +296,82 @@ router.get('/getTemplatesData/:id', async (req, res) => {
 // salebill API
 
 router.post('/saleBill', async (req, res) => {
-    const { name, amount, phone, TotalAmount, discount, items } = req.body;
+    const {
+        name,
+        phone = '',
+        discount = 0,
+        discountType = 'flat',
+        discountValue = null,
+        items
+    } = req.body;
     if (!String(name ?? '').trim() || !Array.isArray(items) || items.length === 0) {
         return res.status(400).json({ error: "Customer name and at least one item are required" });
     }
 
     try {
         const result = await prisma.$transaction(async (tx) => {
-
-            // 1️⃣ Create sale bill
-            const saleBill = await tx.saleBill.create({
-                data: {
-                    Customer_Name: name,
-                    amount,
-                    phone,
-                    TotalAmount,
-                    discount
+            const normalizedItems = items.map((item) => {
+                const qty = Math.max(0, parseInt(item.quantity, 10) || 0);
+                const mrp = round2(item.mrp);
+                if (!item.productId || qty <= 0 || mrp < 0) {
+                    throw new Error("Each item must have a valid product, quantity > 0, and non-negative MRP");
                 }
+                return {
+                    productId: item.productId,
+                    quantity: qty,
+                    mrp,
+                    itemAmount: round2(qty * mrp)
+                };
             });
 
-            // 2️⃣ Process each product
-            for (const item of items) {
-                let remainingQty = item.quantity;
+            const computedSubtotal = round2(normalizedItems.reduce((sum, item) => sum + item.itemAmount, 0));
+            const discountAmount = resolveDiscount(computedSubtotal, discount, discountType, discountValue);
+            const computedTotal = round2(Math.max(0, computedSubtotal - discountAmount));
 
-                // 3️⃣ Fetch stock batches (FEFO)
+            const today = startOfToday();
+
+            // Pre-validate non-expired stock for every item before creating the bill
+            const itemStocks = [];
+            for (const item of normalizedItems) {
                 const stocks = await tx.stock.findMany({
                     where: {
                         productId: item.productId,
-                        quantity: { gt: 0 }
+                        quantity: { gt: 0 },
+                        expiryDate: { gte: today }
                     },
                     orderBy: {
                         expiryDate: 'asc'
                     }
                 });
 
-                const totalAvailable = stocks.reduce(
-                    (sum, s) => sum + s.quantity, 0
-                );
-
-                // ❌ Not enough stock
-                if (totalAvailable < remainingQty) {
-                    throw new Error(
-                        `Insufficient stock for product ${item.productId}`
-                    );
+                const totalAvailable = stocks.reduce((sum, s) => sum + s.quantity, 0);
+                if (totalAvailable < item.quantity) {
+                    const prod = await tx.product.findUnique({ where: { id: item.productId }, select: { name: true } });
+                    const expiredAgg = await tx.stock.aggregate({
+                        where: { productId: item.productId, quantity: { gt: 0 }, expiryDate: { lt: today } },
+                        _sum: { quantity: true }
+                    });
+                    const expiredQty = expiredAgg._sum.quantity || 0;
+                    const label = prod?.name || item.productId;
+                    const extra = expiredQty > 0 ? ` (${expiredQty} expired units excluded)` : '';
+                    throw new Error(`Insufficient non-expired stock for ${label}. Available: ${totalAvailable}${extra}`);
                 }
+                itemStocks.push({ item, stocks });
+            }
 
-                // 4️⃣ Deduct batch-wise
+            const saleBill = await tx.saleBill.create({
+                data: {
+                    Customer_Name: String(name).trim(),
+                    amount: computedSubtotal,
+                    phone: String(phone || '').trim(),
+                    TotalAmount: computedTotal,
+                    discount: discountAmount
+                }
+            });
+
+            for (const { item, stocks } of itemStocks) {
+                let remainingQty = item.quantity;
+
                 for (const stock of stocks) {
                     if (remainingQty === 0) break;
 
@@ -329,14 +384,13 @@ router.post('/saleBill', async (req, res) => {
                         }
                     });
 
-                    // 5️⃣ Save sale item (batch-wise)
                     await tx.saleBillItem.create({
                         data: {
                             billId: saleBill.id,
                             productId: item.productId,
                             quantity: deductQty,
-                            itemAmount: item.amount,
-                            mrp: parseInt(item.mrp),
+                            itemAmount: round2(deductQty * item.mrp),
+                            mrp: item.mrp,
                             stockId: stock.id
                         }
                     });
@@ -353,7 +407,6 @@ router.post('/saleBill', async (req, res) => {
             message: "Sale completed successfully",
             data: result
         });
-
     } catch (error) {
         console.error(error.message);
         res.status(400).json({
@@ -361,9 +414,5 @@ router.post('/saleBill', async (req, res) => {
         });
     }
 });
-
-
-
-
 
 module.exports = router;

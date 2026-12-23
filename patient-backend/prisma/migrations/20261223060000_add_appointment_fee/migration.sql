@@ -1,0 +1,5 @@
+-- AlterTable
+ALTER TABLE "Appointment"
+ADD COLUMN "fee" DECIMAL(10,2) NOT NULL DEFAULT 0,
+ADD COLUMN "paymentMode" TEXT DEFAULT 'Cash',
+ADD COLUMN "paymentStatus" TEXT NOT NULL DEFAULT 'Paid';

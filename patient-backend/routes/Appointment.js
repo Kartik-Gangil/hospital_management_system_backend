@@ -27,7 +27,12 @@ async function updateRedisCounts(status, prevStatus = null) {
 // ----------------------------------------
 router.post('/createAppointment', async (req, res) => {
     try {
-        const { P_id, D_id, time, date } = req.body;
+        const { P_id, D_id, time, date, fee = 0, paymentMode = 'Cash', paymentStatus = 'Paid' } = req.body;
+        const parsedFee = Math.max(0, Number.isFinite(parseFloat(fee)) ? parseFloat(fee) : 0);
+        const allowedModes = ['Cash', 'UPI', 'Card'];
+        const allowedStatuses = ['Paid', 'Pending', 'Waived'];
+        const safeMode = allowedModes.includes(paymentMode) ? paymentMode : 'Cash';
+        const safeStatus = allowedStatuses.includes(paymentStatus) ? paymentStatus : 'Paid';
         const result = await prisma.appointment.create({
             data: {
                 P_id: parseInt(P_id),
@@ -35,6 +40,9 @@ router.post('/createAppointment', async (req, res) => {
                 Appointment_date: date,
                 Time: time,
                 status: 'Reception', // new appointments start at the reception desk
+                fee: safeStatus === 'Waived' ? 0 : Number(parsedFee.toFixed(2)),
+                paymentMode: safeStatus === 'Waived' ? null : safeMode,
+                paymentStatus: safeStatus,
             },
         });
 
@@ -136,6 +144,9 @@ router.get('/allAppointment', async (req, res) => {
                 Appointment_date: true,
                 Time: true,
                 status: true,
+                fee: true,
+                paymentMode: true,
+                paymentStatus: true,
                 P_id: true,
                 patient: {
                     select: {
@@ -203,6 +214,9 @@ router.get('/allTodayAppointment', async (req, res) => {
                 Appointment_date: true,
                 Time: true,
                 status: true,
+                fee: true,
+                paymentMode: true,
+                paymentStatus: true,
                 P_id: true,
                 patient: {
                     select: {
@@ -247,10 +261,20 @@ router.get('/allTodayAppointment', async (req, res) => {
             counts = JSON.parse(counts);
         }
         console.log(await redisClient.get('appointment_counts'))
+        const feeAgg = await prisma.appointment.aggregate({
+            where: {
+                Appointment_date: new Date(today).toISOString(),
+                paymentStatus: 'Paid',
+            },
+            _sum: { fee: true },
+        });
+        const totalFeesCollected = Number(feeAgg._sum.fee || 0);
+
         return res.status(200).json({
             currentPage: page,
             totalPages,
             totalAppointments,
+            totalFeesCollected,
             data,
         });
     } catch (error) {
