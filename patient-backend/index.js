@@ -5,6 +5,8 @@ const cors = require('cors');
 const http = require('http');
 const path = require('path');
 const { Server } = require('socket.io');
+const jwt = require('jsonwebtoken');
+const verifyToken = require('./middleware/verifyToken');
 const patient = require('./routes/Patient')
 const pre_clinical = require('./routes/Pre_Clinical');
 const Clinical_Exam = require('./routes/Clinical_Exam');
@@ -25,7 +27,7 @@ const app = express();
 const PORT = process.env.PORT || 8001;
 const HOST = process.env.HOST || 'localhost';
 
-app.use("/uploads", express.static(path.join(__dirname, "uploads")));
+app.use("/uploads", verifyToken, express.static(path.join(__dirname, "uploads")));
 
 app.use(express.json())
 app.use(cors({
@@ -33,7 +35,8 @@ app.use(cors({
         "http://66.116.204.196",
         "http://localhost:5173",
         "http://localhost:5000",
-        "https://modieyehospital-fronted-1.vercel.app", // for production
+        "https://modieyehospital-fronted-1.vercel.app",
+        "https://retinaflow-fronted.vercel.app", // for production
         "https://retinaflow.creovateio.in" // for production
     ]
 }))
@@ -45,7 +48,8 @@ const io = new Server(server, {
             "http://66.116.204.196",
             "http://localhost:5173",
             "http://localhost:5000",
-            "https://modieyehospital-fronted-1.vercel.app", // for production
+            "https://modieyehospital-fronted-1.vercel.app",
+        "https://retinaflow-fronted.vercel.app", // for production
             "https://retinaflow.creovateio.in" // for production
         ],
         withCredentials: true,
@@ -62,6 +66,7 @@ const io = new Server(server, {
 // }
 
 
+app.use("/v1", verifyToken);
 app.use("/v1/update", Update)
 app.use("/v1/delete", Delete)
 app.use("/v1/appointment", appointment)
@@ -75,6 +80,18 @@ app.use("/v1/pre-clinical", pre_clinical)
 app.use("/v1/patient", patient)
 app.use("/v1/report", report)
 app.get('/healthz', (_, res) => res.status(200).send('ok'));
+
+io.use((socket, next) => {
+    const raw = socket.handshake.auth?.token || socket.handshake.headers?.authorization || '';
+    const token = String(raw).replace(/^Bearer\s+/i, '').trim();
+    if (!token) return next(new Error('Unauthorized: Token missing'));
+    try {
+        socket.user = jwt.verify(token, process.env.JWT_SECRET);
+        return next();
+    } catch (err) {
+        return next(new Error('Invalid or expired token'));
+    }
+});
 
 io.on('connection', socket => {
     console.log('✅ Socket connected:', socket.id);

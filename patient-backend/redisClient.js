@@ -7,7 +7,9 @@ dotenv.config();
 const redisClient = createClient(
     { url: process.env.REDIS_URL, }
 )
-redisClient.connect();
+redisClient.connect()
+    .then(() => console.log('Redis client connected'))
+    .catch((err) => console.error('Redis client connection failed:', err));
 redisClient.on('error', err => console.log('Redis Client Error', err));
 
 const redisSubscriber = createClient({
