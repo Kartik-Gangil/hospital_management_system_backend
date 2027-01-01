@@ -7,6 +7,7 @@ const path = require('path');
 const { Server } = require('socket.io');
 const jwt = require('jsonwebtoken');
 const verifyToken = require('./middleware/verifyToken');
+const { tenantMiddleware } = require('./middleware/tenantContext');
 const patient = require('./routes/Patient')
 const pre_clinical = require('./routes/Pre_Clinical');
 const Clinical_Exam = require('./routes/Clinical_Exam');
@@ -67,7 +68,7 @@ const io = new Server(server, {
 // }
 
 
-app.use("/v1", verifyToken);
+app.use("/v1", verifyToken, tenantMiddleware);
 app.use("/v1/update", Update)
 app.use("/v1/delete", Delete)
 app.use("/v1/appointment", appointment)
