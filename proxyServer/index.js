@@ -17,7 +17,8 @@ const app = express(); app.use(cors({
         "https://modieyehospital-fronted-1.vercel.app",
         "https://retinaflow-fronted.vercel.app", // for production
         "https://retinaflow.creovateio.in", // for production
-    ]
+    ],
+    allowedHeaders: ["Content-Type", "Authorization", "x-hospital-id"],
 }));  // Enable CORS for all routes
 // app.use(express.json()); // Parse JSON bodies
 

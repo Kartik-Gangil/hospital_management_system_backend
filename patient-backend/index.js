@@ -19,6 +19,7 @@ const Surgery = require('./routes/Surgery');
 const Update = require('./routes/Update');
 const Delete = require('./routes/Delete');
 const report = require('./routes/report');
+const analytics = require('./routes/Analytics');
 const { redisSubscriber, redisClient } = require('./redisClient');
 
 // config({ path: path.join(__dirname, '.env') }); // Load env from current directory
@@ -79,6 +80,7 @@ app.use("/v1/Clinical", Clinical_Exam)
 app.use("/v1/pre-clinical", pre_clinical)
 app.use("/v1/patient", patient)
 app.use("/v1/report", report)
+app.use("/v1/analytics", analytics)
 app.get('/healthz', (_, res) => res.status(200).send('ok'));
 
 io.use((socket, next) => {

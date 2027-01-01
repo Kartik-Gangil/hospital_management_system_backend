@@ -8,6 +8,7 @@ const Update = require('./routes/Update')
 const ListAll = require('./routes/ListAll')
 const Delete = require('./routes/Delete')
 const search = require('./routes/Search')
+const analytics = require('./routes/Analytics')
 
 
 app.use(express.json())
@@ -34,6 +35,7 @@ app.use('/api/update', verifyToken, Update);
 app.use('/api/list', verifyToken, ListAll);
 app.use('/api/delete', verifyToken, Delete);
 app.use('/api/search', verifyToken, search);
+app.use('/api/analytics', verifyToken, analytics);
 
 // Additional routes and middleware can be added here
 

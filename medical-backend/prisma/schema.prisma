@@ -23,6 +23,7 @@ model Supplier {
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   gstNo         String
+  hospitalId    String?
   DLno          String
   products      Product[]
   purchaseBills PurchaseBill[]
@@ -32,6 +33,7 @@ model Product {
   id String @id @default(cuid())
 
   name       String
+  hospitalId    String?
   supplierId String
   supplier   Supplier @relation(fields: [supplierId], references: [id])
 

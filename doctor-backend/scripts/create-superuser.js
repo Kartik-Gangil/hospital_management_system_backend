@@ -27,7 +27,7 @@ async function hashPlaintextPasswords() {
 }
 
 async function createSuperUser() {
-    const existing = await prisma.doctor.findFirst({ where: { Designation: "Admin" }, select: { email: true } });
+    const existing = await prisma.doctor.findFirst({ where: { Designation: "SUPER_ADMIN" }, select: { email: true } });
     if (existing) {
         console.log(`Super user already exists (${existing.email}). Nothing to create.`);
         return;
@@ -47,7 +47,10 @@ async function createSuperUser() {
             email,
             Password: await bcrypt.hash(password, 10),
             FullName: process.env.SUPERUSER_NAME || "Super Admin",
-            Designation: "Admin",
+            Designation: "SUPER_ADMIN",
+            hospitalId: null,
+            isActive: true,
+            permissions: ["analytics.view"],
             Gender: gender,
             branch: process.env.SUPERUSER_BRANCH || null,
         },
