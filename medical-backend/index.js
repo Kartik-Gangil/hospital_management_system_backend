@@ -1,3 +1,5 @@
+require('dotenv').config();
+const verifyToken = require('./middleware/verifyToken');
 const express = require('express');
 const cors = require('cors');
 const app = express();
@@ -15,6 +17,7 @@ app.use(cors({
         "http://localhost:5173",
         "http://localhost:5000",
         "https://modieyehospital-fronted-1.vercel.app",
+        "https://retinaflow-fronted.vercel.app",
         "https://retinaflow.creovateio.in",
     ]
 }))
@@ -26,11 +29,11 @@ app.get('/', (req, res) => {
 });
 app.get('/healthz', (_, res) => res.status(200).send('ok'));
 
-app.use('/api', medicalRoutes);
-app.use('/api/update', Update);
-app.use('/api/list', ListAll);
-app.use('/api/delete', Delete);
-app.use('/api/search', search);
+app.use('/api', verifyToken, medicalRoutes);
+app.use('/api/update', verifyToken, Update);
+app.use('/api/list', verifyToken, ListAll);
+app.use('/api/delete', verifyToken, Delete);
+app.use('/api/search', verifyToken, search);
 
 // Additional routes and middleware can be added here
 

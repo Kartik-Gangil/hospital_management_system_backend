@@ -5,7 +5,8 @@ const router = express.Router()
 const multer = require('multer');
 const storage = require('../multerConfig');
 const upload = multer({ storage })
-const verifyToken = require('../middleware/verifyToken')
+const verifyToken = require('../middleware/verifyToken');
+const { requireRole } = verifyToken;
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcrypt');
 
@@ -15,7 +16,7 @@ const isHash = (p) => typeof p === 'string' && /^\$2[aby]\$/.test(p);
 config();
 
 
-router.post("/addDoctor", verifyToken, upload.array("files", 5), async (req, res) => {
+router.post("/addDoctor", verifyToken, requireRole("Admin", "Developer"), upload.array("files", 5), async (req, res) => {
     try {
         const { email, Password, FullName, Department, Designation, Gender, Phone, Address, State, City , branch } = req.body;
 
@@ -68,12 +69,26 @@ router.put("/:id", verifyToken, upload.array('files', 5), async (req, res) => {
     try {
         const { email, Password, FullName, Department, Designation, Gender, Phone, Address, State, City, Document } = req.body;
         const { id } = req.params;
+        const isAdmin = ["Admin", "Developer"].includes(req.user?.designation);
+        if (!isAdmin && req.user?.id !== id) {
+            return res.status(403).json({ error: "Forbidden: You can only update your own profile" });
+        }
         const data = await prisma.doctor.update({
             where: {
                 id
             },
             data: {
-                email, Password: Password ? await bcrypt.hash(Password, 10) : undefined, FullName, Department, Designation, Gender, Phone, Address, State, City, Document
+                email,
+                Password: Password ? await bcrypt.hash(Password, 10) : undefined,
+                FullName,
+                Department,
+                Designation: isAdmin ? Designation : undefined,
+                Gender,
+                Phone,
+                Address,
+                State,
+                City,
+                Document
             }
         });
         return res.status(200).json(safe(data));
@@ -83,7 +98,7 @@ router.put("/:id", verifyToken, upload.array('files', 5), async (req, res) => {
 });
 
 // delete the specific doctor
-router.delete("/:id", verifyToken, async (req, res) => {
+router.delete("/:id", verifyToken, requireRole("Admin", "Developer"), async (req, res) => {
     try {
         const { id } = req.params;
         console.log(req.user)
@@ -92,7 +107,7 @@ router.delete("/:id", verifyToken, async (req, res) => {
                 id
             }
         });
-        return res.status(200).json(data);
+        return res.status(200).json(safe(data));
     } catch (err) {
         return res.status(500).json({ error: err.message });
     }
@@ -137,20 +152,24 @@ router.post("/login", async (req, res) => {
             return res.status(401).json({ message: "Invalid email or password" });
         }
 
-        // check password
-        // bcrypt hashes; older rows may still hold a plaintext password, which is upgraded on first login
-        const ok = isHash(data.Password) ? await bcrypt.compare(String(password ?? ''), data.Password) : data.Password === password;
+        // Verify bcrypt hash. Plaintext legacy login is disabled unless ALLOW_LEGACY_PLAINTEXT_LOGIN=true.
+        const allowLegacy = process.env.ALLOW_LEGACY_PLAINTEXT_LOGIN === 'true';
+        const hashed = isHash(data.Password);
+        const ok = hashed
+            ? await bcrypt.compare(String(password ?? ''), data.Password)
+            : (allowLegacy && data.Password === password);
         if (!ok) {
             return res.status(401).json({ message: "Invalid email or password" });
         }
-        if (!isHash(data.Password)) {
+        if (!hashed && allowLegacy) {
             await prisma.doctor.update({ where: { id: data.id }, data: { Password: await bcrypt.hash(password, 10) } });
         }
 
-        // generate token
+        // generate token with expiration and role claim
         jwt.sign(
-            { id: data.id },
+            { id: data.id, designation: data.Designation },
             process.env.JWT_SECRET,
+            { expiresIn: process.env.JWT_EXPIRES_IN || '12h' },
             (err, token) => {
                 if (err) {
                     return res.status(500).json({ error: err.message });
