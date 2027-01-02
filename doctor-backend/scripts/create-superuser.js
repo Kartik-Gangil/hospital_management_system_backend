@@ -35,6 +35,10 @@ async function createSuperUser() {
 
     const email = (process.env.SUPERUSER_EMAIL || "").trim().toLowerCase();
     const password = process.env.SUPERUSER_PASSWORD || "";
+    if (!email && !password) {
+        console.log("Skipping super user seed: SUPERUSER_EMAIL and SUPERUSER_PASSWORD are not set.");
+        return;
+    }
     if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error("Set SUPERUSER_EMAIL to a valid email.");
     if (password.length < 8) throw new Error("Set SUPERUSER_PASSWORD (at least 8 characters).");
 

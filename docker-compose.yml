@@ -78,9 +78,12 @@ services:
     environment:
       DATABASE_URL: ${DOCTOR_DATABASE_URL}
       JWT_SECRET: ${JWT_SECRET:-modieyecare}
+      SUPERUSER_EMAIL: ${SUPERUSER_EMAIL:-}
+      SUPERUSER_PASSWORD: ${SUPERUSER_PASSWORD:-}
+      SUPERUSER_NAME: ${SUPERUSER_NAME:-Super Admin}
       HOST: 0.0.0.0
       PORT: 8000
-    command: sh -c "npx prisma migrate deploy && npx prisma db push && npm start"
+    command: sh -c "npx prisma migrate deploy && npx prisma db push && npm run create-superuser && npm start"
     ports:
       - "8000:8000"
       - "5555:5555"
