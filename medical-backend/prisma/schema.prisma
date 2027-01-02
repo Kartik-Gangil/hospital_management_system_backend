@@ -23,6 +23,7 @@ model Supplier {
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   gstNo         String
+  hospitalId    String?
   DLno          String
   products      Product[]
   purchaseBills PurchaseBill[]
@@ -32,6 +33,7 @@ model Product {
   id String @id @default(cuid())
 
   name       String
+  hospitalId    String?
   supplierId String
   supplier   Supplier @relation(fields: [supplierId], references: [id])
 
@@ -100,6 +102,7 @@ enum ItemType {
 }
 
 model PurchaseBill {
+  hospitalId  String?
   id          String   @id @default(cuid())
   invoiceNo   String
   invoiceDate DateTime
@@ -123,6 +126,8 @@ model PurchaseBill {
   items PurchaseBillItem[]
 
   @@unique([invoiceNo, supplierId])
+
+  @@index([hospitalId])
 }
 
 model PurchaseBillItem {
@@ -150,6 +155,7 @@ model PurchaseBillItem {
 }
 
 model Stock {
+  hospitalId String?
   id String @id @default(cuid())
 
   productId String
@@ -167,17 +173,23 @@ model Stock {
   saleBillItems SaleBillItem[]
 
   @@unique([productId, batchNo])
+
+  @@index([hospitalId])
 }
 
 model template {
+  hospitalId String?
   id          String   @id @default(cuid())
   name        String
   description Json
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  @@index([hospitalId])
 }
 
 model SaleBill {
+  hospitalId  String?
   id            String         @id @default(cuid())
   Customer_Name String
   createdAt     DateTime       @default(now())
@@ -186,6 +198,8 @@ model SaleBill {
   discount      Decimal        @db.Decimal(12, 2)
   TotalAmount   Decimal        @db.Decimal(12, 2)
   items         SaleBillItem[]
+
+  @@index([hospitalId])
 }
 
 model SaleBillItem {

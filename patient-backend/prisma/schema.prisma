@@ -28,18 +28,21 @@ model Patient {
   Anterior_Drawing  Json?
   Posterior_Drawing Json?
   Branch            String?
+  hospitalId        String?
   allergies         Allergies[]
   Appointment       Appointment[]
   Report            Report[]
 
   @@index([Phone])
   @@index([FullName])
+  @@index([hospitalId])
 }
 
 model Appointment {
   id               String       @id @default(cuid())
   P_id             Int
   D_id             String
+  hospitalId       String?
   Appointment_date DateTime     @db.Date
   complaint        String?
   created_at       DateTime     @default(now())
@@ -64,6 +67,7 @@ model Appointment {
 
   @@index([Appointment_date])
   @@index([P_id])
+  @@index([hospitalId])
 }
 
 model Complaint {

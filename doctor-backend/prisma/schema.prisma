@@ -1,9 +1,3 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
 generator client {
   provider      = "prisma-client-js"
   output        = "../generated/prisma"
@@ -16,6 +10,7 @@ datasource db {
 }
 
 enum designation {
+  SUPER_ADMIN
   CONSULTANT
   Admin
   Front_Desk
@@ -28,6 +23,21 @@ enum gender {
   Male
   Female
   Other
+}
+
+model Hospital {
+  id         String   @id @default(uuid())
+  name       String
+  code       String   @unique
+  address    String?
+  city       String?
+  state      String?
+  phone      String?
+  email      String?
+  isActive   Boolean  @default(true)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+  doctors    doctor[]
 }
 
 model doctor {
@@ -44,5 +54,11 @@ model doctor {
   State       String?
   City        String?
   Document    String?
+  hospitalId  String?
+  hospital    Hospital?   @relation(fields: [hospitalId], references: [id])
+  isActive    Boolean     @default(true)
+  permissions String[]    @default([])
   created_at  DateTime    @default(now())
+
+  @@index([hospitalId])
 }

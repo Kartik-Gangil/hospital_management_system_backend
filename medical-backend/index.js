@@ -1,5 +1,6 @@
 require('dotenv').config();
 const verifyToken = require('./middleware/verifyToken');
+const { tenantMiddleware } = require('./middleware/tenantContext');
 const express = require('express');
 const cors = require('cors');
 const app = express();
@@ -8,6 +9,7 @@ const Update = require('./routes/Update')
 const ListAll = require('./routes/ListAll')
 const Delete = require('./routes/Delete')
 const search = require('./routes/Search')
+const analytics = require('./routes/Analytics')
 
 
 app.use(express.json())
@@ -29,11 +31,12 @@ app.get('/', (req, res) => {
 });
 app.get('/healthz', (_, res) => res.status(200).send('ok'));
 
-app.use('/api', verifyToken, medicalRoutes);
-app.use('/api/update', verifyToken, Update);
-app.use('/api/list', verifyToken, ListAll);
-app.use('/api/delete', verifyToken, Delete);
-app.use('/api/search', verifyToken, search);
+app.use('/api', verifyToken, tenantMiddleware, medicalRoutes);
+app.use('/api/update', verifyToken, tenantMiddleware, Update);
+app.use('/api/list', verifyToken, tenantMiddleware, ListAll);
+app.use('/api/delete', verifyToken, tenantMiddleware, Delete);
+app.use('/api/search', verifyToken, tenantMiddleware, search);
+app.use('/api/analytics', verifyToken, tenantMiddleware, analytics);
 
 // Additional routes and middleware can be added here
 

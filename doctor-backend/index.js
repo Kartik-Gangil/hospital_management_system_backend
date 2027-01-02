@@ -2,7 +2,8 @@ const express = require('express');
 const { config } = require('dotenv');
 const cors = require('cors');
 const path = require('path');
-const Doctor = require('./routes/Doctor')
+const Doctor = require('./routes/Doctor');
+const Hospital = require('./routes/Hospital');
 // config({ path: path.join(__dirname, '.env') }); // Load env from current directory
 config()
 const app = express();
@@ -20,6 +21,7 @@ app.use(cors({
     ]
 }))
 
+app.use('/api/v1/hospitals', Hospital);
 app.use('/api/v1', Doctor);
 app.get('/healthz', (_, res) => res.status(200).send('ok'));
 
